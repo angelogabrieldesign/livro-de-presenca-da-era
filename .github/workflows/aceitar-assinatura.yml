@@ -1,11 +1,12 @@
-# Aceita sozinho o pull request que só adiciona uma assinatura válida e atualiza o mural do README.
-# Segurança: usa pull_request_target (para funcionar com forks), mas NUNCA baixa nem executa o código do pull request.
+# Confere os pull requests abertos a cada 5 minutos, aceita os que só adicionam uma assinatura válida e atualiza o mural do README.
+# Segurança: roda no próprio livro (agendado), nunca baixa nem executa o código dos pull requests.
 # Tudo é conferido pela API do GitHub (lista de arquivos e o trecho adicionado).
-name: Aceitar assinatura
+name: Aceitar assinaturas
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,46 +24,56 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const pr = context.payload.pull_request;
             const { owner, repo } = context.repo;
-            const autor = pr.user.login.toLowerCase();
-            const esperado = `assinaturas/${autor}.md`;
-            const arquivos = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+            const abertos = await github.paginate(github.rest.pulls.list, { owner, repo, state: "open", per_page: 100 });
+            let aceitas = 0;
 
-            const problemas = [];
-            if (arquivos.length !== 1) problemas.push(`O pull request mexe em ${arquivos.length} arquivos. Ele deve ter só um: \`${esperado}\`.`);
-            const f = arquivos[0];
-            if (f) {
-              if (f.filename !== esperado) problemas.push(`O arquivo deve se chamar \`${esperado}\` (o seu usuário do GitHub, em minúsculas). Veio \`${f.filename}\`.`);
-              if (f.status !== "added") problemas.push("A assinatura deve ser um arquivo novo. Não altere nem apague arquivos que já existem.");
-              if (f.additions > 10) problemas.push(`A assinatura tem ${f.additions} linhas. O máximo é 10.`);
-              const texto = (f.patch || "").split("\n").filter((l) => l.startsWith("+")).join("\n");
-              if (!texto.trim()) problemas.push("Não deu para ler o texto da assinatura. Confira se o arquivo é um .md de texto.");
-              if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(texto)) problemas.push("Tire o e-mail: o livro é público.");
-              if (/https?:\/\/|www\./i.test(texto)) problemas.push("Tire os links: a assinatura é só nome, data e recado.");
-              if (/\d[\d\s().-]{8,}\d/.test(texto.replace(/\d{2}\/\d{2}\/\d{4}/g, ""))) problemas.push("Tire números de telefone ou documentos: o livro é público.");
-            }
+            for (const pr of abertos) {
+              const autor = pr.user.login.toLowerCase();
+              const esperado = `assinaturas/${autor}.md`;
+              const arquivos = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+              const problemas = [];
+              if (arquivos.length !== 1) problemas.push(`O pull request mexe em ${arquivos.length} arquivos. Ele deve ter só um: \`${esperado}\`.`);
+              const f = arquivos[0];
+              if (f) {
+                if (f.filename !== esperado) problemas.push(`O arquivo deve se chamar \`${esperado}\` (o seu usuário do GitHub, em minúsculas). Veio \`${f.filename}\`.`);
+                if (f.status !== "added") problemas.push("A assinatura deve ser um arquivo novo. Não altere nem apague arquivos que já existem.");
+                if (f.additions > 10) problemas.push(`A assinatura tem ${f.additions} linhas. O máximo é 10.`);
+                const texto = (f.patch || "").split("\n").filter((l) => l.startsWith("+")).join("\n");
+                if (!texto.trim()) problemas.push("Não deu para ler o texto da assinatura. Confira se o arquivo é um .md de texto.");
+                if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(texto)) problemas.push("Tire o e-mail: o livro é público.");
+                if (/https?:\/\/|www\./i.test(texto)) problemas.push("Tire os links: a assinatura é só nome, data e recado.");
+                if (/\d[\d\s().-]{8,}\d/.test(texto.replace(/\d{2}\/\d{2}\/\d{4}/g, ""))) problemas.push("Tire números de telefone ou documentos: o livro é público.");
+              }
 
-            if (problemas.length) {
+              if (problemas.length) {
+                // Comenta uma vez por versão do pull request (marca com o sha), para não repetir a cada 5 minutos.
+                const marca = `<!-- conferido:${pr.head.sha} -->`;
+                const comentarios = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: pr.number, per_page: 100 });
+                if (!comentarios.some((c) => (c.body || "").includes(marca))) {
+                  await github.rest.issues.createComment({ owner, repo, issue_number: pr.number,
+                    body: marca + "\nQuase lá! A assinatura ainda não entrou porque:\n\n" + problemas.map((p) => `- ${p}`).join("\n") +
+                          "\n\nAjuste na sua cópia (fork), salve e envie de novo. A conferência roda sozinha a cada 5 minutos. Modelo e regras no README." });
+                }
+                continue;
+              }
+
+              await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "squash", sha: pr.head.sha,
+                commit_title: `Assinatura de @${autor} (#${pr.number})` });
               await github.rest.issues.createComment({ owner, repo, issue_number: pr.number,
-                body: "Quase lá! A assinatura ainda não entrou porque:\n\n" + problemas.map((p) => `- ${p}`).join("\n") +
-                      "\n\nAjuste na sua cópia (fork), salve e envie de novo. Este pedido é conferido de novo sozinho. Modelo e regras no README." });
-              core.setFailed("Assinatura fora das regras.");
-              return;
+                body: `Assinatura aceita! Bem-vindo ao livro de presença da Era, @${pr.user.login}. Seu nome já está no mural do README.` });
+              aceitas++;
             }
+            core.info(`${abertos.length} pedidos abertos, ${aceitas} aceitos.`);
+            if (!aceitas) return;
 
-            await github.rest.pulls.merge({ owner, repo, pull_number: pr.number, merge_method: "squash",
-              commit_title: `Assinatura de @${autor} (#${pr.number})` });
-            await github.rest.issues.createComment({ owner, repo, issue_number: pr.number,
-              body: `Assinatura aceita! Bem-vindo ao livro de presença da Era, @${pr.user.login}. Seu nome já está no mural do README.` });
-
-            // Mural: lista todas as assinaturas no README (a fusão feita com este token não dispara outro workflow, então o mural é atualizado aqui).
+            // Mural: lista todas as assinaturas no README.
             const pasta = await github.rest.repos.getContent({ owner, repo, path: "assinaturas" });
             const itens = [];
             for (const a of pasta.data.filter((x) => x.type === "file" && x.name.endsWith(".md")).sort((x, y) => x.name.localeCompare(y.name))) {
               const c = await github.rest.repos.getContent({ owner, repo, path: a.path });
               const txt = Buffer.from(c.data.content, "base64").toString("utf8");
-              const nome = ((txt.match(/^#\s+(.+)$/m) || [])[1] || "").replace(/[<>\[\]()`*_]/g, "").trim().slice(0, 60);
+              const nome = ((txt.match(/^#\s+(.+)$/m) || [])[1] || "").replace(/[<>\[\]()`*_|]/g, "").trim().slice(0, 60);
               const data = ((txt.match(/Data:\s*([0-9/]{8,10})/i) || [])[1] || "");
               const login = a.name.replace(/\.md$/, "");
               itens.push(`- [@${login}](assinaturas/${a.name})` + (nome ? ` · ${nome}` : "") + (data ? ` · ${data}` : ""));

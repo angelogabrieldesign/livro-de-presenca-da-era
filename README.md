@@ -32,7 +32,7 @@ Quero assinar o livro de presença da Era do Criador.
 Um passo por vez, esperando o meu ok.
 ```
 
-**3. Pronto.** Se a assinatura seguir as regras, ela entra sozinha em alguns segundos e o seu nome aparece no mural abaixo. Se faltar algo, o pull request recebe um comentário explicando o que ajustar.
+**3. Pronto.** Se a assinatura seguir as regras, ela entra sozinha em até uns 10 minutos (a conferência roda a cada 5 minutos) e o seu nome aparece no mural abaixo. Se faltar algo, o pull request recebe um comentário explicando o que ajustar.
 
 ### Modelo do arquivo `assinaturas/seu-usuario.md`
 
@@ -53,7 +53,7 @@ Um passo por vez, esperando o meu ok.
 
 ### Se travar
 - **"Repository not found" ou o fork não aparece:** confira se está logado na conta certa (`gh auth status`).
-- **O pull request não entrou:** leia o comentário automático no pull request, ajuste o arquivo na sua cópia, salve e envie de novo. O pedido é conferido de novo sozinho.
+- **O pull request não entrou:** leia o comentário automático no pull request, ajuste o arquivo na sua cópia, salve e envie de novo. A conferência roda sozinha de novo.
 - **Dúvida:** poste na comunidade da Era com o print.
 
 ---
