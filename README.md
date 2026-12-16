@@ -61,7 +61,9 @@ Um passo por vez, esperando o meu ok.
 ## Mural: quem já passou por aqui
 
 <!-- MURAL:INICIO -->
-_Ainda sem assinaturas._
+**1 assinatura**
+
+- [@angelogabrieldesign](assinaturas/angelogabrieldesign.md) · Ângelo Gabriel · 16/12/2026
 <!-- MURAL:FIM -->
 
 ---
