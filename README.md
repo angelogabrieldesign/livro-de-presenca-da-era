@@ -69,3 +69,4 @@ Um passo por vez, esperando o meu ok.
 ---
 
 Era do Criador IA · [eradocriadoria.tech](https://eradocriadoria.tech) · Ângelo e Marcus
+teste
